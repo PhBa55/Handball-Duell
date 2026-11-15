@@ -716,7 +716,7 @@ const cvs = $('#cv'), ctx = cvs.getContext('2d'), stage = $('#stage');
 
 /* ---------- Einstellungen ---------- */
 const GAME = 'hall';   // @@GAME@@
-const BUILD = '13.11.2026 23:53';   // @@BUILD@@ beach = Beach-Duell, hall = Hallen-Duell (beide Spiele aus derselben Quelle gebaut)
+const BUILD = '14.11.2026 20:48';   // @@BUILD@@ beach = Beach-Duell, hall = Hallen-Duell (beide Spiele aus derselben Quelle gebaut)
 const HALL_MODES = ['h3d','h7m','hfull','hlevels'];
 const S = { mode:'1p', half:45, diff:'mittel', game:'duell', zp:'1', fhalf:'180', fdiff:'leicht', opp:'cpu', cdiff:'mittel' };
 try { Object.assign(S, JSON.parse(localStorage.getItem('beachduell') || '{}')); } catch (e) {}
@@ -5477,7 +5477,7 @@ const G3 = { on:false };
     setNames();
     makeTeams();
     if (kind === 'so'){ st.so = { score:[0,0], shots:[0,0], sd:false, t:0, step:0, T:5 }; soSetup(); }
-    else if (kind === 'train'){ if (!TRAIN[lesson]) return false; st.train = { id:lesson, n:0, tries:0, ok:false }; trainSetup(); }
+    else if (kind === 'train'){ if (!TRAIN[lesson]) return false; st.train = { id:lesson, n:0, tries:0, ok:false }; st.D = DIFF3.leicht; trainSetup(); }   // Training: Torwart immer auf „leicht“, es geht um die Technik
     else kickoff(0);
     lastT = performance.now();
     cancelAnimationFrame(raf); raf = requestAnimationFrame(loop);
@@ -5823,7 +5823,7 @@ const G3 = { on:false };
   }
   function trainGoal(f){
     const tr = st.train, id = tr.id;
-    const good = f.team === 0 && (id === 'pir' ? !!f.pir : id === 'kempa' ? !!f.kempa : id === 'kempaL' ? !!f.kempa && tr.longK : id === 'tempo' ? tr.longP : false);
+    const good = f.team === 0 && (id === 'pir' ? !!f.pir : id === 'kempa' ? !!f.kempa : id === 'kempaL' ? !!f.kempa : id === 'tempo' ? tr.longP : false);
     banner(f.pts === 2 ? 'Tor! +2' : 'Tor!', good ? label(f) || 'Tor' : id === 'pir' ? 'Tor, aber ohne volle Pirouette' : id === 'tempo' ? 'Tor, aber ohne langen Pass' : 'Tor, aber das war kein Kempa');
     if (good) tr.n++;
     if (tr.n >= TRAIN[id].need){ tr.ok = true; return dead(1.6, () => { banner('Geschafft!', 'Übung gelungen', 1400); st.phase = 'menu'; stop(); if (typeof G3.onTrain === 'function') G3.onTrain(true); }); }
