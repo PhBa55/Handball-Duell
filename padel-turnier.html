@@ -574,8 +574,8 @@ function startPhase(ph,auto){
  refreshTimers();if(auto)toggleT('w');
 }
 function phaseDone(ph){
- if(ph==='free'){S.revealed=true;startPhase('knock',true);const y=window.scrollY;render();window.scrollTo(0,y);return}
- if(ph==='chg'){startPhase('knock',true);return}
+ if(ph==='free'){S.revealed=true;startPhase('knock',false);const y=window.scrollY;render();window.scrollTo(0,y);return}
+ if(ph==='chg'){startPhase('knock',false);return}
  S.wPhase='knock';TM.w.left=total('w');TM.w.warned=false;
  if(!TM.g.iv){TM.g.left=total('g');TM.g.warned=false;toggleT('g')}
  refreshTimers();save();
@@ -676,7 +676,7 @@ document.addEventListener('click',e=>{
   case 'unpair':S.pairs.splice(+v,1);render();break;
   case 'hall':S.hall=+v;render();break;
   case 'warmup':S.warmup=+v;render();break;
-  case 'reveal':S.revealed=true;render();startPhase('knock',true);break;
+  case 'reveal':S.revealed=true;render();startPhase('knock',false);break;
   case 'star':{const p=S.players.find(p=>p.id===id);if(p)p.strong=!p.strong;render();break}
   case 'mode':S.mode=v;render();break;
   case 'courts':S.courts=+v;render();break;
@@ -686,8 +686,8 @@ document.addEventListener('click',e=>{
   case 'redraw':drawTeams();render();animate();break;
   case 'go':S.revealed=false;S.wPhase='knock';S.phase='play';S.rounds=[teamRound()];tReset();render();break;
   case 'back':S.phase='setup';S.teams=[];render();break;
-  case 'next':{if(S.mode!=='teams'&&activeIds().length<4){$('#nextrow').insertAdjacentHTML('beforeend','<p class="note" style="width:100%">Es sind weniger als 4 Spieler übrig.</p>');break}const nr=S.mode==='teams'?teamRound():S.mode==='fun'?funTRound():indRound();if(!nr.matches.length){$('#nextrow').insertAdjacentHTML('beforeend','<p class="note" style="width:100%">Gerade kann kein Spiel angesetzt werden. Erst unter „Spieler verwalten“ die Lücke im Team füllen.</p>');break}S.rounds.push(nr);}resetT('g');startPhase('knock',true);render();window.scrollTo(0,0);break;
-  case 'final':S.rounds.push(finalRound());resetT('g');startPhase('knock',true);render();window.scrollTo(0,0);break;
+  case 'next':{if(S.mode!=='teams'&&activeIds().length<4){$('#nextrow').insertAdjacentHTML('beforeend','<p class="note" style="width:100%">Es sind weniger als 4 Spieler übrig.</p>');break}const nr=S.mode==='teams'?teamRound():S.mode==='fun'?funTRound():indRound();if(!nr.matches.length){$('#nextrow').insertAdjacentHTML('beforeend','<p class="note" style="width:100%">Gerade kann kein Spiel angesetzt werden. Erst unter „Spieler verwalten“ die Lücke im Team füllen.</p>');break}S.rounds.push(nr);}resetT('g');startPhase('knock',false);render();window.scrollTo(0,0);break;
+  case 'final':S.rounds.push(finalRound());resetT('g');startPhase('knock',false);render();window.scrollTo(0,0);break;
   case 'finish':S.finished=true;render();break;
   case 'unfinish':S.finished=false;render();break;
   case 'undo':twoTap(b,()=>{backup();S.rounds.pop();S.finished=false;if(!S.rounds.length)S.phase=S.mode==='teams'?'draw':'setup';render()});break;
@@ -708,7 +708,7 @@ document.addEventListener('click',e=>{
   case 'sfuntasks':S.funTasks=!S.funTasks;render();break;
   case 'funf':S.funF=v;$('#nextrow').innerHTML=nextHTML();break;
   case 'funtasks':S.funTasks=!S.funTasks;$('#nextrow').innerHTML=nextHTML();break;
-  case 'fungo':funOpen=false;S.warm=false;S.rounds.push(funRound());resetT('g');startPhase('knock',true);render();window.scrollTo(0,0);break;
+  case 'fungo':funOpen=false;S.warm=false;S.rounds.push(funRound());resetT('g');startPhase('knock',false);render();window.scrollTo(0,0);break;
   case 'restore':try{S=Object.assign(fresh(),JSON.parse(localStorage.getItem(BAK)));localStorage.removeItem(BAK)}catch(e){}tReset();render();break;
   case 'tstart':toggleT(b.dataset.t);break;
   case 'treset':resetT(b.dataset.t);break;
