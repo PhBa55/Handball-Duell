@@ -156,7 +156,7 @@ const SC={
  games:{t:'Kurzsatz',d:'Normale Padel-Zählung (15, 30, 40), ein Satz bis X Games.',o:[3,4,6],u:'Games',def:4},
  time:{t:'Auf Zeit',d:'Gespielt wird, bis der Timer abläuft. Der Punktestand in dem Moment zählt. Passt am besten zu fester Hallenzeit.',o:[8,10,12,15],u:'Minuten',def:10}
 };
-const fresh=()=>({phase:'setup',players:SAMPLE.map((n,i)=>({id:i+1,name:n,strong:false})),nextId:13,mode:'americano',courts:2,scoring:'time',target:10,minutes:10,hall:120,warmup:10,knock:2,cer:5,chg:1,funMin:10,funF:'rot',funTasks:true,duck:'solo',warm:false,pairs:[],teams:[],rounds:[],finished:false,sample:true});
+const fresh=()=>({phase:'setup',players:SAMPLE.map((n,i)=>({id:i+1,name:n,strong:false})),nextId:13,mode:'americano',courts:2,scoring:'time',target:10,minutes:10,hall:120,warmup:10,knock:2,cer:5,chg:1,funMin:10,funF:'rot',funTasks:true,duck:'solo',plan:8,cycles:1,warm:false,pairs:[],teams:[],rounds:[],finished:false,sample:true});
 function load(){try{const t=localStorage.getItem(KEY);if(t)return Object.assign(fresh(),JSON.parse(t))}catch(e){}return fresh()}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 let S=load();S.cer=0;S.chg=0;if(S.wPhase!=='knock')S.wPhase='knock';
@@ -172,11 +172,12 @@ const teamName=i=>S.teams[i].map(nameOf).join(' & ');
 const unit=()=>S.scoring==='games'?'Games':'Punkte';
 const done=m=>m.sa!=null&&m.sb!=null;
 const plural=(c)=>c===1?'1 Platz':c+' Plätzen';
-const LIM={hall:[20,300],warmup:[0,60],knock:[0,15],cer:[0,60],chg:[0,15],minutes:[1,60],target:[1,99],funMin:[1,60]};
+const LIM={plan:[1,40],hall:[20,300],warmup:[0,60],knock:[0,15],cer:[0,60],chg:[0,15],minutes:[1,60],target:[1,99],funMin:[1,60]};
 const num=(k,label,cls)=>`<div class="num ${cls||''}"><button data-act="dec" data-k="${k}" aria-label="weniger">−</button><input type="number" inputmode="numeric" pattern="[0-9]*" data-k="${k}" value="${S[k]}" aria-label="${label}"><button data-act="inc" data-k="${k}" aria-label="mehr">+</button><span>${label}</span></div>`;
-function setNum(k,v){const [a,b]=LIM[k];v=parseInt(v,10);if(Number.isNaN(v))return false;S[k]=Math.min(b,Math.max(a,v));if((k==='warmup'||k==='chg'||k==='knock')&&!TM.w.iv)TM.w.left=null;if((k==='minutes'||k==='funMin')&&!TM.g.iv)TM.g.left=null;return true}
+function setNum(k,v){const [a,b]=LIM[k];v=parseInt(v,10);if(Number.isNaN(v))return false;S[k]=Math.min(b,Math.max(a,v));const fresh_=t=>!t.iv&&(t.left==null||t.full==null||t.left===t.full);if((k==='warmup'||k==='chg'||k==='knock')&&fresh_(TM.w))TM.w.left=null;if((k==='minutes'||k==='funMin')&&fresh_(TM.g))TM.g.left=null;return true}
 const rn=i=>S.rounds.slice(0,i+1).filter(x=>!x.fun&&!x.final).length;
 function scoreLabel(){return S.scoring==='total'?S.target+' Punkte ausspielen':S.scoring==='race'?'bis '+S.target+' Punkte':S.scoring==='games'?'Kurzsatz bis '+S.target+' Games':S.minutes+' Min. auf Zeit'}
+function suggestPlan(){const m=S.mode==='fun'?S.funMin+S.knock+1:minPerRound();return Math.max(1,Math.floor((S.hall-10)/m))}
 function minPerRound(){return (S.scoring==='total'?Math.round(S.target*.5):S.scoring==='race'?Math.round(S.target*.85):S.scoring==='games'?Math.round(S.target*4.5):S.minutes)+S.knock+1}
 
 function infoLine(n){
@@ -240,16 +241,18 @@ function indRound(){
   const ord=played?indTable().map(s=>s.id).filter(id=>ids.includes(id)):rnd(ids).sort((x,y)=>strong(y)-strong(x));
   const pos={};ord.forEach((id,i)=>pos[id]=i);
   const tgt=2*act.reduce((s,id)=>s+pos[id],0)/act.length;
-  const fx=au.filter(u=>u.length===2),sg=au.filter(u=>u.length===1).map(u=>u[0]),sum=t=>pos[t[0]]+pos[t[1]];
+  const fx=au.filter(u=>u.length===2),sg=au.filter(u=>u.length===1).map(u=>u[0]),sum=t=>pos[t[0]]+pos[t[1]],span=Math.max(1,ids.length-1);
+  const lastR=[...S.rounds].reverse().find(r=>!r.fun),lastPar=new Set(),lastMatch=new Set(),seenMatch={};
+  const tk=t=>K(t[0],t[1]),mk=(A,B)=>[tk(A),tk(B)].sort().join('|');
+  S.rounds.forEach(r=>{if(!r.fun)r.matches.forEach(m=>{const k=mk(m.a,m.b);seenMatch[k]=(seenMatch[k]||0)+1})});
+  if(lastR)lastR.matches.forEach(m=>{lastPar.add(tk(m.a));lastPar.add(tk(m.b));lastMatch.add(mk(m.a,m.b))});
+  const teamCost=x=>{const d=(sum(x)-tgt)/span,pr=h.par[tk(x)]||0;return 20*d*d+(fx.some(f=>f===x)?0:100*pr+(lastPar.has(tk(x))?200:0))};
+  const matchCost=(A,B)=>{const d=(sum(A)-sum(B))/span;let c=10*d*d;A.forEach(p=>B.forEach(q=>{c+=6*(h.opp[K(p,q)]||0)}));const k=mk(A,B);return c+150*(seenMatch[k]||0)+(lastMatch.has(k)?300:0)};
+  const pairings=arr=>{if(!arr.length)return [[]];const [x,...rest]=arr,out=[];rest.forEach((y,i)=>{const r=rest.slice(0,i).concat(rest.slice(i+1));pairings(r).forEach(m=>out.push([[x,y]].concat(m)))});return out};
+  const evalTeams=tm=>{let tc=0;tm.forEach(x=>tc+=teamCost(x));let bm=null,bmc=Infinity;rnd(pairings(tm.map((_,i)=>i))).forEach(mm=>{let c=0;mm.forEach(([i,j])=>c+=matchCost(tm[i],tm[j]));if(c<bmc){bmc=c;bm=mm}});return [tc+bmc,bm.flatMap(([i,j])=>[tm[i],tm[j]])]};
   let best=null,bc=Infinity;
-  for(let t=0;t<3000;t++){
-   const s=rnd(sg),tm=fx.slice();
-   for(let i=0;i+1<s.length;i+=2)tm.push([s[i],s[i+1]]);
-   const T=rnd(tm);let cost=0;
-   T.forEach(x=>{cost+=(sum(x)-tgt)**2+60*(h.par[K(x[0],x[1])]||0)**2});
-   for(let i=0;i+1<T.length;i+=2){const A=T[i],B=T[i+1];cost+=.5*(sum(A)-sum(B))**2;A.forEach(p=>B.forEach(q=>{cost+=3*(h.opp[K(p,q)]||0)}))}
-   if(cost<bc){bc=cost;best=T}
-  }
+  const cands=sg.length<=10?rnd(pairings(rnd(sg))):Array.from({length:3000},()=>{const s=rnd(sg),o=[];for(let i=0;i+1<s.length;i+=2)o.push([s[i],s[i+1]]);return o});
+  cands.forEach(pp=>{const [c,T]=evalTeams(fx.concat(pp));if(c<bc){bc=c;best=T}});
   for(let i=0;i+1<best.length;i+=2)groups.push([best[i],best[i+1]]);
  }else if(S.mode==='mexicano'&&S.rounds.length){
   const pos={};indTable().forEach((s,i)=>pos[s.id]=i);
@@ -345,9 +348,9 @@ function drawTeams(){
  S.teams=rnd(t);
 }
 function remainingPairs(){
- const s=new Set();S.rounds.forEach(r=>{if(!r.final&&!r.fun)r.matches.forEach(m=>s.add(K(m.ta,m.tb)))});
+ const s={};S.rounds.forEach(r=>{if(!r.final&&!r.fun)r.matches.forEach(m=>{const k=K(m.ta,m.tb);s[k]=(s[k]||0)+1})});
  const T=S.teams.length,out=[];
- for(let i=0;i<T;i++)for(let j=i+1;j<T;j++)if(!s.has(K(i,j))&&!teamDead(i)&&!teamDead(j)&&!S.teams[i].some(x=>S.teams[j].includes(x)))out.push([i,j]);
+ for(let i=0;i<T;i++)for(let j=i+1;j<T;j++)if((s[K(i,j)]||0)<(S.cycles||1)&&!teamDead(i)&&!teamDead(j)&&!S.teams[i].some(x=>S.teams[j].includes(x)))out.push([i,j]);
  return out;
 }
 function teamRound(){
@@ -400,7 +403,7 @@ function vSetup(){
   <h2>Plätze</h2>
   <div class="seg">${[1,2,3,4].map(c=>`<button class="${S.courts===c?'on':''}" data-act="courts" data-v="${c}">${c}</button>`).join('')}</div>
   <h2>Zeiten</h2>
-  ${num('hall','Min. Hallenzeit')}${num('knock','Min. Einspielen auf dem Platz vor jeder Runde','cw')}${S.mode==='fun'?num('funMin','Min. Spielzeit pro Runde','cg'):S.scoring==='time'?num('minutes','Min. Spielzeit pro Runde','cg'):num('minutes','Min. Timer pro Runde','cg')}<p class="note">Ablauf: Erst spielen sich alle ohne Timer frei ein. Dann tippst du auf „Auslosen“: Das Einspielen auf dem Platz startet, danach automatisch die Spielrunde. Nach dem Abpfiff Ergebnisse eintragen und „Nächste Runde“ tippen, dann geht es wieder mit Einspielen los.</p>
+  ${num('hall','Min. Hallenzeit')}${num('knock','Min. Einspielen auf dem Platz vor jeder Runde','cw')}${S.mode==='fun'?num('funMin','Min. Spielzeit pro Runde','cg'):S.scoring==='time'?num('minutes','Min. Spielzeit pro Runde','cg'):num('minutes','Min. Timer pro Runde','cg')}${S.mode==='teams'?'':num('plan','Runden geplant')+'<p class="note">Vorschlag nach Hallenzeit, mit etwa 10 Min. freiem Einspielen: '+suggestPlan()+' Runden. Im laufenden Turnier lässt sich das jederzeit ändern.</p>'}<p class="note">Ablauf: Erst spielen sich alle ohne Timer frei ein. Dann tippst du auf „Auslosen“: Das Einspielen auf dem Platz startet, danach automatisch die Spielrunde. Nach dem Abpfiff Ergebnisse eintragen und „Nächste Runde“ tippen, dann geht es wieder mit Einspielen los.</p>
   ${S.mode==='fun'?`<h2>Fun-Format</h2>
   <div class="opts">${Object.entries(FUN).map(([k,f])=>`<button class="opt ${S.funF===k?'on':''}" data-act="sfunf" data-v="${k}"><b>${f.t}</b><span>${f.d}</span></button>`).join('')}<button class="opt ${S.funF==='mix'?'on':''}" data-act="sfunf" data-v="mix"><b>Bunt gemischt</b><span>Die Formate wechseln sich ab: Wechselspiel, 3 gegen 3, 4 gegen 4, dann wieder von vorn.</span></button></div>
   <div class="seg" style="margin-top:10px"><button class="${S.funTasks?'on':''}" data-act="sfuntasks">Spezialaufgaben ${S.funTasks?'an':'aus'}</button></div>
@@ -452,8 +455,9 @@ function nextHTML(){
  const funBtn=S.mode==='fun'?'':'<button class="ghost" data-act="funopen">Fun-Runde</button>';
  if(S.mode==='teams'){
   if(last.final)return '<button class="big" data-act="finish">Siegerehrung</button>'+funBtn;
-  if(!remainingPairs().length)return (S.teams.length>2&&!S.rounds.some(r=>r.final)?'<button class="big" data-act="final">Finale spielen</button>':'')+funBtn+'<button class="ghost" data-act="finish">Siegerehrung</button>';
+  if(!remainingPairs().length)return (S.teams.length>2&&!S.rounds.some(r=>r.final)?'<button class="big" data-act="final">Finale spielen</button>':'')+'<button class="ghost" data-act="cycle">Rückrunde anhängen</button>'+funBtn+'<button class="ghost" data-act="finish">Siegerehrung</button>';
  }
+ if(S.mode!=='teams'&&rn(S.rounds.length-1)>=S.plan)return '<p class="note" style="width:100%">Alle '+S.plan+' geplanten Runden sind gespielt.</p><button class="big" data-act="finish">Turnier beenden</button><button class="ghost" data-act="planmore">Noch eine Runde</button>'+funBtn;
  return '<button class="big" data-act="next">Nächste Runde</button>'+funBtn+'<button class="ghost" data-act="finish">Turnier beenden</button>';
 }
 let funOpen=false;
@@ -465,7 +469,7 @@ function funPanel(){
  <p class="note">Die Teams werden gemischt, auf jeder Seite landen ungefähr gleich Starke. Die Fun-Runde zählt nicht für die Tabelle.</p>
  <div class="row"><button class="big" data-act="fungo">Fun-Runde starten</button><button class="ghost" data-act="funclose">Abbrechen</button></div></div>`;
 }
-let manageOpen=false;
+let manageOpen=false,adjOpen=false;
 function manageHTML(){
  const inTeam=id=>S.teams.some(t=>t.includes(id));
  const rows=S.players.filter(p=>S.mode!=='teams'||inTeam(p.id)||p.out).map(p=>`<div class="mrow"><span class="${p.out?'outn':''}">${esc(p.name)}${p.out?' (raus)':''}</span>${p.out?(S.mode!=='teams'||inTeam(p.id)?`<button class="ghost" data-act="pin" data-id="${p.id}">Wieder rein</button>`:''):`<button class="ghost" data-act="pout" data-id="${p.id}">Rausnehmen</button>`}</div>`).join('');
@@ -512,7 +516,7 @@ function soundHTML(){
  <p class="note" id="sndnote">Eine Minute vor Schluss ein leiser Doppelton, am Ende ein Abpfiff (kurz, kurz, lang). Safari muss dafür im Vordergrund bleiben.</p>`;
 }
 function refreshTimers(){const e=$('#timers');if(e)e.outerHTML=timerHTML()}
-function syncIdle(){['w','g'].forEach(k=>{if(!TM[k].iv){TM[k].left=total(k);TM[k].warned=false}});refreshTimers()}
+function syncIdle(){['w','g'].forEach(k=>{const t=TM[k];if(!t.iv&&(t.left==null||t.full==null||t.left===t.full)){t.left=total(k);t.full=t.left;t.warned=false}});refreshTimers()}
 function session(type){try{if(navigator.audioSession)navigator.audioSession.type=type}catch(e){}}
 function wavURL(dur,gen){
  const sr=22050,n=Math.floor(dur*sr),buf=new ArrayBuffer(44+n*2),v=new DataView(buf);
@@ -569,7 +573,7 @@ function tick(k){
  updT(k);
 }
 function startPhase(ph,auto){
- S.wPhase=ph;save();stopT('w');TM.w.left=total('w');TM.w.warned=false;
+ S.wPhase=ph;save();stopT('w');TM.w.left=total('w');TM.w.full=TM.w.left;TM.w.warned=false;
  if(TM.w.left===0){phaseDone(ph);return}
  refreshTimers();if(auto)toggleT('w');
 }
@@ -581,7 +585,7 @@ function phaseDone(ph){
  refreshTimers();save();
 }
 function stopT(k){const t=TM[k];if(t.iv){clearInterval(t.iv);t.iv=null;t.left=Math.max(0,t.end-Date.now())}}
-function resetT(k){stopT(k);TM[k].left=total(k);TM[k].warned=false;updT(k)}
+function resetT(k){stopT(k);TM[k].left=total(k);TM[k].full=TM[k].left;TM[k].warned=false;updT(k)}
 function tReset(){resetT('w');resetT('g');relWake()}
 function toggleT(k){
  const t=TM[k];
@@ -595,8 +599,6 @@ function toggleT(k){
  updT(k);
 }
 function adjT(k,d){
- const cl=v=>Math.min(60,Math.max(1,v+d));
- if(k==='w'){const kk=wKey();S[kk]=Math.min(60,Math.max(0,S[kk]+d))}else if(curFun())S.funMin=cl(S.funMin);else S.minutes=cl(S.minutes);
  const t=TM[k];
  if(t.iv){t.end+=d*60000;t.left=Math.max(0,t.end-Date.now())}else t.left=Math.max(0,(t.left??total(k))+d*60000);
  if(t.left>60000)t.warned=false;
@@ -608,13 +610,17 @@ function vPlay(){
  const older=S.rounds.slice(0,-1).map((rd,i)=>`<details><summary>${rd.fun?'Fun-Runde':rd.final?'Finalrunde':'Runde '+rn(i)}</summary>${roundHTML(rd,i)}</details>`).reverse().join('');
  return `<section class="play">
  <div>
-  <div class="rhead"><h2>${last.ft?'Runde '+r+': '+esc(FUN[last.format].t):last.fun?'Fun-Runde: '+esc(FUN[last.format].t):last.final?'Finalrunde':'Runde '+rn(r-1)}</h2>${last.fun||last.ft?'<p class="note" style="width:100%">'+esc(FUN[last.format].d)+'</p>':''}<span class="tag">${esc(MODES[S.mode].t)}, ${S.mode==='fun'?S.funMin+' Min. pro Runde':esc(scoreLabel())}</span></div>
+  <div class="rhead"><h2>${last.ft?'Runde '+r+' von '+S.plan+': '+esc(FUN[last.format].t):last.fun?'Fun-Runde: '+esc(FUN[last.format].t):last.final?'Finalrunde':'Runde '+rn(r-1)+(S.mode!=='teams'&&!last.fun?' von '+S.plan:'')}</h2>${last.fun||last.ft?'<p class="note" style="width:100%">'+esc(FUN[last.format].d)+'</p>':''}<span class="tag">${esc(MODES[S.mode].t)}, ${S.mode==='fun'?S.funMin+' Min. pro Runde':esc(scoreLabel())}</span></div>
   ${S.revealed===false&&r===1?'':timerHTML()}
   ${S.revealed===false&&r===1?`<div class="fun"><h4>Erst frei einspielen</h4><p class="note">Alle spielen sich ohne Timer auf beiden Plätzen ein. Wenn ihr so weit seid, tippst du auf „Auslosen“. Dann erscheinen die Paarungen für Runde 1 und das Einspielen auf dem Platz startet.</p><button class="big" data-act="reveal">${S.mode==='teams'?'Runde 1 anzeigen':'Auslosen'}</button></div>`:roundHTML(last,r-1)+`<div class="row" id="nextrow">${nextHTML()}</div>`}
   ${older?'<h3>Frühere Runden</h3>'+older:''}
  </div>
  <aside>
   <h2 style="margin-top:12px">Tabelle</h2><div id="table">${tableHTML()}</div>
+  <details id="adjust" ${adjOpen?'open':''}><summary>Turnier verlängern oder kürzen</summary>
+  ${S.mode==='teams'?`<p class="note">Jeder gegen jeden${(S.cycles||1)>1?' ('+S.cycles+' Durchgänge)':''}. Noch offen: ${remainingPairs().length} Spiele.</p><div class="row"><button class="ghost" data-act="cycle">Rückrunde anhängen</button></div>`:num('plan','Runden geplant')}
+  ${num(S.mode==='fun'?'funMin':'minutes','Min. Spielzeit pro Runde','cg')}${num('knock','Min. Einspielen auf dem Platz','cw')}
+  <p class="note">Gilt ab der nächsten Runde. Die laufende Runde verlängerst du mit +1 am blauen Timer.</p></details>
   ${manageHTML()}
   <div class="danger"><button data-act="copy">Runde kopieren</button><button data-act="undo">Letzte Runde löschen</button><button data-act="reset">Neues Turnier</button>${restoreBtn()}</div>
   ${soundHTML()}
@@ -648,7 +654,7 @@ function start(){
  if(n<4){err.textContent='Es braucht mindestens 4 Spieler.';return}
  if(S.mode==='teams'&&n%2){err.textContent='Für feste Teams braucht es eine gerade Spielerzahl.';return}
  S.pairs=S.pairs.filter(pr=>pr.every(id=>S.players.some(p=>p.id===id)));
- S.players.forEach(p=>p.out=false);S.teamOut={};
+ S.players.forEach(p=>p.out=false);S.teamOut={};S.cycles=1;
  S.rounds=[];S.finished=false;S.revealed=false;S.wPhase='knock';tReset();
  if(S.mode==='teams'){drawTeams();S.phase='draw';render();animate()}
  else{S.phase='play';S.rounds=[S.mode==='fun'?funTRound():indRound()];render()}
@@ -686,6 +692,8 @@ document.addEventListener('click',e=>{
   case 'redraw':drawTeams();render();animate();break;
   case 'go':S.revealed=false;S.wPhase='knock';S.phase='play';S.rounds=[teamRound()];tReset();render();break;
   case 'back':S.phase='setup';S.teams=[];render();break;
+  case 'cycle':S.cycles=(S.cycles||1)+1;{const y=window.scrollY;render();window.scrollTo(0,y)}break;
+  case 'planmore':S.plan++;
   case 'next':{if(S.mode!=='teams'&&activeIds().length<4){$('#nextrow').insertAdjacentHTML('beforeend','<p class="note" style="width:100%">Es sind weniger als 4 Spieler übrig.</p>');break}const nr=S.mode==='teams'?teamRound():S.mode==='fun'?funTRound():indRound();if(!nr.matches.length){$('#nextrow').insertAdjacentHTML('beforeend','<p class="note" style="width:100%">Gerade kann kein Spiel angesetzt werden. Erst unter „Spieler verwalten“ die Lücke im Team füllen.</p>');break}S.rounds.push(nr);}resetT('g');startPhase('knock',false);render();window.scrollTo(0,0);break;
   case 'final':S.rounds.push(finalRound());resetT('g');startPhase('knock',false);render();window.scrollTo(0,0);break;
   case 'finish':S.finished=true;render();break;
@@ -701,7 +709,7 @@ document.addEventListener('click',e=>{
   case 'teamout':{S.teamOut=S.teamOut||{};S.teamOut[+v]=true;const y=window.scrollY;render();window.scrollTo(0,y);break}
   case 'reroll':{const last=S.rounds[S.rounds.length-1];const gen=last.fun?funRound:S.mode==='teams'?teamRound:S.mode==='fun'?funTRound:indRound;S.rounds.pop();S.rounds.push(gen());render();break}
   case 'bonus':{const m=S.rounds[+b.dataset.r].matches[+b.dataset.m],k='b'+b.dataset.s;m[k]=!m[k];b.classList.toggle('on',m[k]);save();$('#table').innerHTML=tableHTML();break}
-  case 'inc':case 'dec':setNum(b.dataset.k,S[b.dataset.k]+(a==='inc'?1:-1));if(S.phase==='setup'){const y=window.scrollY;render();window.scrollTo(0,y)}else{const inp=b.parentNode.querySelector('input');if(inp)inp.value=S[b.dataset.k];syncIdle()}break;
+  case 'inc':case 'dec':setNum(b.dataset.k,S[b.dataset.k]+(a==='inc'?1:-1));if(S.phase==='setup'){const y=window.scrollY;render();window.scrollTo(0,y)}else{const inp=b.parentNode.querySelector('input');if(inp)inp.value=S[b.dataset.k];syncIdle();if(b.dataset.k==='plan'){const y=window.scrollY;render();window.scrollTo(0,y)}}break;
   case 'funopen':funOpen=true;$('#nextrow').innerHTML=nextHTML();break;
   case 'funclose':funOpen=false;$('#nextrow').innerHTML=nextHTML();break;
   case 'sfunf':S.funF=v;render();break;
@@ -720,7 +728,7 @@ document.addEventListener('click',e=>{
  save();
 });
 
-document.addEventListener('toggle',e=>{if(e.target.id==='manage')manageOpen=e.target.open},true);
+document.addEventListener('toggle',e=>{if(e.target.id==='manage')manageOpen=e.target.open;if(e.target.id==='adjust')adjOpen=e.target.open},true);
 document.addEventListener('input',e=>{
  const t=e.target;
  if(t.classList.contains('pname')&&t.dataset.id){
@@ -728,7 +736,7 @@ document.addEventListener('input',e=>{
   const n=S.players.filter(p=>p.name.trim()).length;$('#cnt').textContent=n;$('#info').textContent=infoLine(n);save();
  }
  if(t.dataset.k&&t.closest('.num')){
-  if(setNum(t.dataset.k,t.value)){save();const n=S.players.filter(p=>p.name.trim()).length,i=$('#info');if(i)i.textContent=infoLine(n);if(S.phase==='play')syncIdle()}
+  if(setNum(t.dataset.k,t.value)){save();const n=S.players.filter(p=>p.name.trim()).length,i=$('#info');if(i)i.textContent=infoLine(n);if(S.phase==='play'){syncIdle();if(t.dataset.k==='plan'){const nr=$('#nextrow');if(nr)nr.innerHTML=nextHTML();const hh=$('.rhead h2');if(hh)hh.textContent=hh.textContent.replace(/von \d+/,'von '+S.plan)}}}
  }
  if(t.classList.contains('sc')){
   const rd=S.rounds[+t.dataset.r];if(!rd)return;const m=rd.matches[+t.dataset.m],s=t.dataset.s,o=s==='a'?'b':'a';
